@@ -76,7 +76,7 @@ class GameCenterActivity : Activity() {
     }
 
     private fun installerFiles(): List<File> =
-        File(filesDir, "windows/installers").listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() } ?: emptyList()
+        File(filesDir, "windows/installers").listFiles()?.filter { it.isDirectory || (it.isFile && (it.extension.equals("exe", true) || it.extension.equals("msi", true))) }?.sortedBy { it.name.lowercase() } ?: emptyList()
 
     private fun pickInstaller() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -137,7 +137,9 @@ class GameCenterActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Локальная библиотека")
             .setItems(names) { _, which ->
                 val selected = files[which]
-                startActivity(Intent(this, WindowsInstallActivity::class.java).putExtra("installer_name", selected.name))
+                val intent = Intent(this, WindowsInstallActivity::class.java)
+                if (selected.isDirectory) intent.putExtra("installer_folder", selected.name) else intent.putExtra("installer_name", selected.name)
+                startActivity(intent)
             }.show()
     }
 
