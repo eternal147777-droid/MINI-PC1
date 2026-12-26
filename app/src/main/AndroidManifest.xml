@@ -33,6 +33,12 @@
             android:exported="false"
             android:screenOrientation="unspecified" />
         <activity
+            android:name="com.eternal.minipc.WinlatorEntryActivity"
+            android:theme="@style/AppThemeDark"
+            android:exported="false"
+            android:screenOrientation="sensor"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation" />
+        <activity
             android:name="com.winlator.MainActivity"
             android:theme="@style/AppThemeDark"
             android:exported="false"
