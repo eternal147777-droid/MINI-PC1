@@ -29,6 +29,10 @@
             </intent-filter>
         </activity>
         <activity
+            android:name="com.eternal.minipc.GameCenterActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+        <activity
             android:name="com.winlator.MainActivity"
             android:theme="@style/AppThemeDark"
             android:exported="false"
