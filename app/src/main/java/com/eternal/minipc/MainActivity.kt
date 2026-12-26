@@ -18,6 +18,7 @@ import android.app.DownloadManager
 import android.os.Environment
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
@@ -36,6 +37,20 @@ class MainActivity : Activity() {
     private var addressBar: EditText? = null
     private var pageTitle: TextView? = null
     private var loading: ProgressBar? = null
+    private val settingsPrefs by lazy { getSharedPreferences("mini_pc_settings", MODE_PRIVATE) }
+    private val pcMode: Boolean
+        get() = settingsPrefs.getBoolean("pc_mode", true)
+
+    private fun applyBrowserMode(web: WebView) {
+        web.settings.userAgentString = if (pcMode) {
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        } else {
+            WebSettings.getDefaultUserAgent(this)
+        }
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = true
+        web.settings.textZoom = 100
+    }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -246,8 +261,7 @@ class MainActivity : Activity() {
         web.settings.loadsImagesAutomatically = true
         web.settings.javaScriptCanOpenWindowsAutomatically = true
         web.settings.setSupportMultipleWindows(false)
-        web.settings.useWideViewPort = true
-        web.settings.loadWithOverviewMode = true
+        applyBrowserMode(web)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
         web.webViewClient = object : WebViewClient() {
@@ -321,7 +335,7 @@ class MainActivity : Activity() {
     }
 
     private fun browserMenu() {
-        val options = arrayOf("Новая вкладка", "Обновить страницу", "Загрузки", "Поделиться ссылкой", "Открыть в системном браузере", "О Windows-среде")
+        val options = arrayOf("Новая вкладка", "Обновить страницу", "Загрузки", "Поделиться ссылкой", "Открыть в системном браузере", "Режим ПК: ${if (pcMode) "включён" else "выключен"}", "О Windows-среде")
         AlertDialog.Builder(this).setItems(options) { _, which ->
             val web = browser ?: return@setItems
             when (which) {
@@ -336,7 +350,13 @@ class MainActivity : Activity() {
                     startActivity(Intent.createChooser(send, "Поделиться ссылкой"))
                 }
                 4 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
-                5 -> AlertDialog.Builder(this).setTitle("Windows-среда")
+                5 -> {
+                    settingsPrefs.edit().putBoolean("pc_mode", !pcMode).apply()
+                    applyBrowserMode(web)
+                    web.reload()
+                    Toast.makeText(this, if (pcMode) "Режим ПК включён. Страницы будут запрашиваться как в Chrome на Windows." else "Режим ПК выключен. Используется стандартный Android WebView.", Toast.LENGTH_LONG).show()
+                }
+                6 -> AlertDialog.Builder(this).setTitle("Windows-среда")
                     .setMessage("MINI-ПК может скачивать установщики .exe. Для их запуска нужен отдельный совместимый Wine/Winlator runtime. Само приложение пока не содержит Windows или Wine и не может запускать EXE самостоятельно.")
                     .setPositiveButton("Понятно", null).show()
             }
