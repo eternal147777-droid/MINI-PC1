@@ -28,6 +28,8 @@ import android.widget.TextView
 import android.widget.Toast
 import android.text.InputType
 import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
 import java.net.URLEncoder
 
 class MainActivity : Activity() {
@@ -129,7 +131,8 @@ class MainActivity : Activity() {
             shortcuts.addView(desktopIcon(symbol, caption, action),
                 LinearLayout.LayoutParams(dp(88), dp(92)))
         }
-        addShortcut("🖥️", "Этот ПК") { openFiles() }
+        addShortcut("🖥️", "Этот ПК") { thisPc() }
+        addShortcut("☁️", "Диск E:") { showCloudDrive() }
         addShortcut("🌐", "Браузер") { showBrowser() }
         addShortcut("📁", "Документы") { openFiles() }
         addShortcut("🪟", "Windows") { openWindowsEnvironment() }
@@ -218,14 +221,16 @@ class MainActivity : Activity() {
     }
 
     private fun startMenu() {
-        val items = arrayOf("Браузер", "Windows-программы", "Файлы", "Настройки", "О программе")
+        val items = arrayOf("Браузер", "Windows-программы", "Этот компьютер", "Google Drive (E:)", "Файлы", "Настройки", "О программе")
         AlertDialog.Builder(this).setTitle("Пуск — MINI-ПК").setItems(items) { _, which ->
             when (which) {
                 0 -> showBrowser()
                 1 -> openWindowsEnvironment()
-                2 -> openFiles()
-                3 -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                4 -> about()
+                2 -> thisPc()
+                3 -> showCloudDrive()
+                4 -> openFiles()
+                5 -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                6 -> about()
             }
         }.show()
     }
@@ -262,7 +267,18 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 42 && resultCode == RESULT_OK) {
+        if (requestCode == 43 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            try {
+                contentResolver.takePersistableUriPermission(uri, flags)
+                settingsPrefs.edit().putString("google_drive_tree_uri", uri.toString()).apply()
+                Toast.makeText(this, "Диск E: подключён", Toast.LENGTH_LONG).show()
+                showCloudDrive()
+            } catch (e: Exception) { Toast.makeText(this, "Не удалось подключить: ${e.message}", Toast.LENGTH_LONG).show() }
+        } else if (requestCode == 44 && resultCode == RESULT_OK) {
+            uploadToGoogleDrive(data?.data ?: return)
+        } else if (requestCode == 42 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try {
                 val saved = WindowsRuntime(this).importInstaller(this, uri)
@@ -277,6 +293,68 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun connectGoogleDrive() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 43)
+    }
+
+    private fun cloudFolder(): DocumentFile? {
+        val raw = settingsPrefs.getString("google_drive_tree_uri", null) ?: return null
+        return DocumentFile.fromTreeUri(this, Uri.parse(raw))
+    }
+
+    private fun showCloudDrive() {
+        val folder = cloudFolder()
+        if (folder == null || !folder.canRead()) {
+            AlertDialog.Builder(this).setTitle("Диск E: — Google Drive")
+                .setMessage("Подключи папку Google Drive. Войди в Google Drive в Android, затем выбери папку в системном окне.")
+                .setPositiveButton("Подключить") { _, _ -> connectGoogleDrive() }
+                .setNegativeButton("Закрыть", null).show()
+            return
+        }
+        val files = folder.listFiles()
+        val labels = files.map { (if (it.isDirectory) "📁  " else "📄  ") + (it.name ?: "Без имени") }.toMutableList()
+        labels.add("＋  Отправить файл телефона в Google Drive")
+        AlertDialog.Builder(this).setTitle("Диск E: — Google Drive")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == files.size) {
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+                    startActivityForResult(pick, 44)
+                } else if (files[which].isFile) {
+                    try {
+                        val outDir = java.io.File(getExternalFilesDir(null), "CloudDrive").apply { mkdirs() }
+                        val safeName = (files[which].name ?: "cloud-file").replace(Regex("[^A-Za-z0-9._ -]"), "_")
+                        val outFile = java.io.File(outDir, safeName)
+                        contentResolver.openInputStream(files[which].uri).use { input ->
+                            requireNotNull(input).use { source -> outFile.outputStream().use { source.copyTo(it) } }
+                        }
+                        AlertDialog.Builder(this).setTitle("Файл загружен")
+                            .setMessage(outFile.absolutePath + " — локальная копия готова для открытия программами.")
+                            .setPositiveButton("ОК", null).show()
+                    } catch (e: Exception) { Toast.makeText(this, "Ошибка загрузки: ${e.message}", Toast.LENGTH_LONG).show() }
+                } else { Toast.makeText(this, "Выбранная папка содержит вложенные файлы; открой её в Google Drive.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+
+    private fun uploadToGoogleDrive(uri: Uri) {
+        try {
+            val folder = cloudFolder() ?: throw IllegalStateException("Сначала подключи Google Drive")
+            val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "MINI-PC-upload"
+            val target = folder.createFile(contentResolver.getType(uri) ?: "application/octet-stream", name) ?: throw IllegalStateException("Не удалось создать файл")
+            contentResolver.openInputStream(uri).use { input -> requireNotNull(input).use { source -> contentResolver.openOutputStream(target.uri, "w").use { output -> requireNotNull(output).use { source.copyTo(it) } } } }
+            Toast.makeText(this, "Файл отправлен в Google Drive", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(this, "Ошибка отправки: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun thisPc() {
+        val cloud = if (cloudFolder() != null) "E: Google Drive — подключён" else "E: Google Drive — не подключён"
+        AlertDialog.Builder(this).setTitle("Этот компьютер")
+            .setItems(arrayOf("C: Системные файлы MINI-ПК", "D: Память телефона", cloud)) { _, which ->
+                when (which) { 0 -> Toast.makeText(this, "C: — системная область MINI-ПК", Toast.LENGTH_SHORT).show(); 1 -> openFiles(); 2 -> showCloudDrive() }
+            }.show()
+    }
     private fun about() {
         AlertDialog.Builder(this).setTitle("MINI-ПК 1.0")
             .setMessage("Рабочий стол и встроенный браузер на Android WebView (Chromium). Это не Windows 10 и пока не запускает Windows EXE самостоятельно.")
