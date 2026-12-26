@@ -135,6 +135,7 @@ class MainActivity : Activity() {
         addShortcut("☁️", "Диск E:") { showCloudDrive() }
         addShortcut("🌐", "Браузер") { showBrowser() }
         addShortcut("📁", "Документы") { openFiles() }
+        addShortcut("🎮", "Игры") { startActivity(Intent(this, GameCenterActivity::class.java)) }
         addShortcut("🪟", "Windows") { openWindowsEnvironment() }
         addShortcut("🗑️", "Корзина") {
             AlertDialog.Builder(this).setTitle("Корзина")
@@ -221,10 +222,10 @@ class MainActivity : Activity() {
     }
 
     private fun startMenu() {
-        val items = arrayOf("Браузер", "Windows-программы", "Этот компьютер", "Google Drive (E:)", "Файлы", "Настройки", "О программе")
+        val items = arrayOf("Игровой центр", "Windows-программы", "Этот компьютер", "Google Drive (E:)", "Файлы", "Настройки", "О программе")
         AlertDialog.Builder(this).setTitle("Пуск — MINI-ПК").setItems(items) { _, which ->
             when (which) {
-                0 -> showBrowser()
+                0 -> startActivity(Intent(this, GameCenterActivity::class.java))
                 1 -> openWindowsEnvironment()
                 2 -> thisPc()
                 3 -> showCloudDrive()
