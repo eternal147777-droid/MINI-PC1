@@ -100,6 +100,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
         root.addView(row1, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(row2, LinearLayout.LayoutParams(-1, dp(70)))
+        root.addView(button("🪟  Windows-программы") { openWindowsEnvironment() }, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
         val taskbar = LinearLayout(this).apply {
@@ -118,17 +119,34 @@ class MainActivity : Activity() {
     }
 
     private fun startMenu() {
-        val items = arrayOf("Браузер", "Файлы", "Настройки", "О программе")
+        val items = arrayOf("Браузер", "Windows-программы", "Файлы", "Настройки", "О программе")
         AlertDialog.Builder(this).setTitle("Пуск — MINI-ПК").setItems(items) { _, which ->
             when (which) {
                 0 -> showBrowser()
-                1 -> openFiles()
-                2 -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                3 -> about()
+                1 -> openWindowsEnvironment()
+                2 -> openFiles()
+                3 -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                4 -> about()
             }
         }.show()
     }
 
+    private fun openWindowsEnvironment() {
+        val packageName = "com.orion.emu"
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            startActivity(launchIntent)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Windows-среда не установлена")
+            .setMessage("Для запуска Windows-программ MINI-ПК использует отдельную среду Orion (Wine + эмуляция x86/x64), рассчитанную в том числе на Mali. Установи Orion, затем вернись сюда и нажми эту кнопку. Это не настоящая Windows 10; совместимость EXE зависит от программы.")
+            .setNegativeButton("Позже", null)
+            .setPositiveButton("Открыть загрузку") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GunaCharanTeja/Orion/releases")))
+            }
+            .show()
+    }
     private fun about() {
         AlertDialog.Builder(this).setTitle("MINI-ПК 1.0")
             .setMessage("Рабочий стол и встроенный браузер на Android WebView (Chromium). Это не Windows 10 и пока не запускает Windows EXE самостоятельно.")
