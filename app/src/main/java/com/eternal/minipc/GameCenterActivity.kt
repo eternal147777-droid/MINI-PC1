@@ -165,7 +165,7 @@ class GameCenterActivity : Activity() {
 
     private fun openWinlator() {
         try {
-            startActivity(Intent(this, com.winlator.MainActivity::class.java))
+            startActivity(Intent(this, WinlatorEntryActivity::class.java))
         } catch (e: Exception) {
             AlertDialog.Builder(this).setTitle("Winlator недоступен")
                 .setMessage("Не удалось открыть среду: ${e.message}")
