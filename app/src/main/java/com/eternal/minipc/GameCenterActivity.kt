@@ -105,6 +105,16 @@ class GameCenterActivity : Activity() {
             } catch (e: Exception) {
                 Toast.makeText(this, e.message ?: "Не удалось импортировать файл", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == 711 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val folder = WindowsRuntime(this).importInstallerFolder(this, uri)
+                Toast.makeText(this, "Папка скопирована: ${folder.name}", Toast.LENGTH_LONG).show()
+                render()
+                startActivity(Intent(this, WindowsInstallActivity::class.java).putExtra("installer_folder", folder.name))
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: "Не удалось импортировать папку", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
