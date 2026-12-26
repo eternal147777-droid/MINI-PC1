@@ -147,24 +147,66 @@ class MainActivity : Activity() {
     }
 
     private fun openWindowsEnvironment() {
-        val packageName = "com.orion.emu"
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        if (launchIntent != null) {
-            startActivity(launchIntent)
-            return
+        val runtime = WindowsRuntime(this)
+        val details = buildString {
+            append("MINI-ПК Windows Runtime\\n\\n")
+            append("Архитектура телефона: ${runtime.androidAbi}\\n")
+            append("ARM64: ${if (runtime.isArm64) "поддерживается" else "не обнаружен"}\\n")
+            append("Wine: ${if (runtime.isRuntimeReady) "готов" else "ещё не встроен"}\\n")
+            append("Эмулятор x86/x64: ${if (runtime.isRuntimeReady) "готов" else "ещё не встроен"}\\n\\n")
+            append(if (runtime.isRuntimeReady) {
+                "Среда готова к запуску совместимых Windows-программ."
+            } else {
+                "Сейчас MINI-ПК умеет сохранять установщики в собственную папку, но пока не может запускать EXE. Для этого нужны реальные ARM64-сборки Wine и x86/x64-эмулятора. Не буду показывать фиктивную установку."
+            })
+            append("\\n\\nПапка установщиков: files/windows/installers")
         }
         AlertDialog.Builder(this)
-            .setTitle("Windows-среда не установлена")
-            .setMessage("Для запуска Windows-программ нужна отдельная среда Orion (Wine + эмуляция x86/x64). Она поддерживает MediaTek/Mali, но это бета-версия, а не Windows 10. Установочный APK около 61 МБ. После установки Orion вернись сюда и нажми «Windows-программы».")
-            .setNegativeButton("Позже", null)
-            .setPositiveButton("Скачать Orion APK") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GunaCharanTeja/Orion/releases/download/v1.0.0-beta.4/Orion-v1.0.0-beta.4.apk")))
+            .setTitle("Windows-программы")
+            .setMessage(details)
+            .setPositiveButton("Добавить EXE/MSI") { _, _ -> chooseWindowsInstaller() }
+            .setNeutralButton("Мои установщики") { _, _ ->
+                val files = runtime.installers.listFiles()?.joinToString("\\n") { it.name }
+                    ?.ifBlank { "Папка пока пустая" } ?: "Папка пока пустая"
+                AlertDialog.Builder(this).setTitle("Сохранённые установщики")
+                    .setMessage(files)
+                    .setPositiveButton("ОК", null).show()
             }
-            .setNeutralButton("Все версии") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GunaCharanTeja/Orion/releases")))
-            }
+            .setNegativeButton("Закрыть", null)
             .show()
     }
+
+    private fun chooseWindowsInstaller() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "application/vnd.microsoft.portable-executable",
+                "application/x-msi",
+                "application/octet-stream"
+            ))
+        }
+        startActivityForResult(intent, 42)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val saved = WindowsRuntime(this).importInstaller(this, uri)
+                AlertDialog.Builder(this)
+                    .setTitle("Установщик сохранён")
+                    .setMessage("${saved.name}\\n\\nФайл находится внутри MINI-ПК. Запуск станет доступен после встраивания и проверки Wine + x86/x64 runtime.")
+                    .setPositiveButton("Понятно", null)
+                    .show()
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: "Не удалось сохранить установщик", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun about() {
         AlertDialog.Builder(this).setTitle("MINI-ПК 1.0")
             .setMessage("Рабочий стол и встроенный браузер на Android WebView (Chromium). Это не Windows 10 и пока не запускает Windows EXE самостоятельно.")
