@@ -13,7 +13,7 @@ import android.widget.Toast
 import java.io.File
 
 /**
- * Guided Windows installer hand-off. The actual setup UI is rendered by Wine inside Winlator.
+ * Guided installer hand-off. Windows setup itself runs inside Winlator.
  */
 class WindowsInstallActivity : Activity() {
     private lateinit var installer: File
@@ -21,14 +21,32 @@ class WindowsInstallActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val name = intent.getStringExtra("installer_name") ?: run { finish(); return }
-        installer = File(File(filesDir, "windows/installers"), name)
-        if (!installer.isFile || !(name.endsWith(".exe", true) || name.endsWith(".msi", true))) {
-            Toast.makeText(this, "Установщик не найден", Toast.LENGTH_LONG).show()
-            finish()
-            return
+        val name = intent.getStringExtra("installer_name")
+        val folderName = intent.getStringExtra("installer_folder")
+        val base = File(filesDir, "windows/installers")
+        if (name != null) {
+            val file = File(base, name)
+            if (!file.isFile) { fail("Установщик не найден"); return }
+            showWizard(file)
+        } else if (folderName != null) {
+            val folder = File(base, folderName)
+            if (!folder.isDirectory || !folder.canonicalPath.startsWith(base.canonicalPath + File.separator)) {
+                fail("Папка установщика не найдена"); return
+            }
+            val executables = folder.walkTopDown().filter { it.isFile && it.extension.equals("exe", true) }.toList()
+            if (executables.isEmpty()) { fail("В папке не найдено setup.exe или другого EXE"); return }
+            val choices = executables.map { it.relativeTo(folder).path }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Выбери установщик Windows")
+                .setItems(choices) { _, which -> showWizard(executables[which]) }
+                .setOnCancelListener { finish() }.show()
+        } else {
+            fail("Не выбран установщик")
         }
-        fableProfile = name.contains("fable", true)
+    }
+
+    private fun showWizard(file: File) {
+        installer = file
+        fableProfile = file.path.contains("fable", true) || file.parentFile?.path?.contains("fable", true) == true
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -41,19 +59,18 @@ class WindowsInstallActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
-            text = "\nФайл: ${installer.name}\n\nДалее MINI-ПК подготовит отдельный Wine-контейнер и откроет обычное окно установщика Windows. Язык, папку установки и остальные шаги выбирай в самом установщике."
+            text = "\nФайл: ${installer.name}\nПуть: ${installer.parentFile?.name ?: ""}\n\nДалее MINI-ПК подготовит отдельный Wine-контейнер и откроет обычное окно установщика Windows. Если установщику нужны дополнительные файлы, они будут доступны рядом с ним на виртуальном диске F:."
             textSize = 16f
             setTextColor(Color.LTGRAY)
         })
-        val fable = Button(this).apply {
+        root.addView(Button(this).apply {
             text = if (fableProfile) "✓ Профиль Fable: включить VC++ 2005" else "Профиль Fable: The Lost Chapters"
             isAllCaps = false
             setOnClickListener {
                 fableProfile = !fableProfile
                 text = if (fableProfile) "✓ Профиль Fable: включить VC++ 2005" else "Профиль Fable: The Lost Chapters"
             }
-        }
-        root.addView(fable)
+        })
         root.addView(Button(this).apply {
             text = "Установить"
             isAllCaps = false
@@ -67,18 +84,20 @@ class WindowsInstallActivity : Activity() {
         setContentView(root)
     }
 
+    private fun fail(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        finish()
+    }
+
     private fun beginInstall() {
-        val rootFS = com.winlator.xenvironment.RootFS.find(this)
-        if (!rootFS.isValid) {
+        if (!com.winlator.xenvironment.RootFS.find(this).isValid) {
             AlertDialog.Builder(this)
                 .setTitle("Сначала подготовить Windows-среду")
-                .setMessage("Системные файлы Wine ещё не установлены. Открой Winlator и дождись завершения первоначальной подготовки, затем вернись в Игровой центр и запусти установку снова.")
+                .setMessage("Системные файлы Wine ещё не готовы. Открой Winlator и дождись первоначальной подготовки, затем вернись в Игровой центр.")
                 .setPositiveButton("Открыть Winlator") { _, _ ->
                     startActivity(Intent(this, WinlatorEntryActivity::class.java))
                     finish()
-                }
-                .setNegativeButton("Позже", null)
-                .show()
+                }.setNegativeButton("Позже", null).show()
             return
         }
         setBusy(true)
@@ -90,8 +109,7 @@ class WindowsInstallActivity : Activity() {
                     finish()
                 } else {
                     AlertDialog.Builder(this).setTitle("Не удалось начать установку")
-                        .setMessage(message)
-                        .setPositiveButton("Понятно", null).show()
+                        .setMessage(message).setPositiveButton("Понятно", null).show()
                 }
             }
         }
