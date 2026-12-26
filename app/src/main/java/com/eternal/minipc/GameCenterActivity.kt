@@ -64,6 +64,7 @@ class GameCenterActivity : Activity() {
         content.addView(action("Открыть библиотеку и установщики") { showLibrary() })
         content.addView(action("⚙ Профиль производительности") { performanceSettings() })
         content.addView(action("🎮 Проверить GameSir X5 Lite") { controllerInfo() })
+        content.addView(action("🧩 Совместимость Fable: The Lost Chapters") { fableCompatibility() })
         content.addView(action("Открыть Winlator") { openWinlator() })
         content.addView(action("← На рабочий стол") { finish() })
         val files = installerFiles()
@@ -144,6 +145,21 @@ class GameCenterActivity : Activity() {
                     .setPositiveButton("Понятно", null).show()
             }
             .setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun fableCompatibility() {
+        AlertDialog.Builder(this).setTitle("Fable: The Lost Chapters — зависимости")
+            .setMessage(
+                "Профиль для оригинальной Fable: The Lost Chapters (2005), не Anniversary.\\n\\n" +
+                "DirectX 9.0c: установщик игры содержит Support\\\\DirectX9\\\\DXSETUP.exe. Позволь ему завершить установку внутри Wine.\\n\\n" +
+                "DirectX: d3dx9_32.dll. Она уже присутствует в наборе системных DLL Winlator и копируется в новый контейнер.\\n\\n" +
+                "Visual C++ 2005: msvcp80.dll, msvcr80.dll, msvcm80.dll. В Winlator включи компонент vcrun2005 в настройках контейнера перед установкой игры.\\n\\n" +
+                "Visual C++ 7.1: msvcp71.dll и msvcr71.dll. Эти DLL также входят в системный набор Winlator.\\n\\n" +
+                "Важно: наличие встроенных DLL не равно установленному Microsoft Redistributable. MINI-ПК пока не включает vcrun2005 автоматически и ещё не запускает установщик игры из своей библиотеки. Не пропускай DXSETUP, если он запускается установщиком."
+            )
+            .setPositiveButton("Понятно", null)
+            .setNeutralButton("Открыть Winlator") { _, _ -> openWinlator() }
+            .show()
     }
 
     private fun controllerInfo() {
