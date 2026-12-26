@@ -1,0 +1,175 @@
+package com.eternal.minipc
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.hardware.input.InputManager
+import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+
+/**
+ * MINI-PC game hub. It manages local installer imports and device-side game settings.
+ * It does not claim that an imported installer is playable until the Winlator runtime is ready.
+ */
+class GameCenterActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("mini_pc_gaming", MODE_PRIVATE) }
+    private lateinit var content: LinearLayout
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun text(value: String, size: Float = 16f, color: Int = Color.WHITE) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+
+    private fun action(value: String, callback: () -> Unit) =
+        Button(this).apply {
+            text = value
+            isAllCaps = false
+            minHeight = dp(48)
+            setOnClickListener { callback() }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(15, 25, 40)
+        window.navigationBarColor = Color.rgb(15, 25, 40)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(16))
+            setBackgroundColor(Color.rgb(20, 31, 48))
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(content) }
+        setContentView(scroll)
+        render()
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        content.addView(text("🎮 Игровой центр", 25f))
+        content.addView(text("TECNO POVA 7 Neo • Helio G100 • Mali-G57", 14f, Color.LTGRAY))
+        content.addView(text("Настройки ниже — рекомендации для этого телефона. Они не разгоняют процессор и не заменяют графический драйвер.", 14f, Color.LTGRAY))
+        content.addView(action("＋ Добавить установщик EXE/MSI") { pickInstaller() })
+        content.addView(action("Открыть библиотеку и установщики") { showLibrary() })
+        content.addView(action("⚙ Профиль производительности") { performanceSettings() })
+        content.addView(action("🎮 Проверить GameSir X5 Lite") { controllerInfo() })
+        content.addView(action("Открыть Winlator") { openWinlator() })
+        content.addView(action("← На рабочий стол") { finish() })
+        val files = installerFiles()
+        content.addView(text("Сохранено установщиков: ${files.size}", 15f))
+        if (files.isEmpty()) content.addView(text("Пока пусто. Добавь свой легальный установщик или игру, которую уже имеешь.", 14f, Color.LTGRAY))
+        else files.take(8).forEach { content.addView(text("• ${it.name}", 14f)) }
+        content.addView(text("Важно: наличие файла EXE/MSI ещё не означает, что игра запустится. Нужны Wine/Box64, подходящий графический backend и тест на телефоне.", 13f, Color.rgb(255, 210, 130)))
+    }
+
+    private fun installerFiles(): List<File> =
+        File(filesDir, "windows/installers").listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() } ?: emptyList()
+
+    private fun pickInstaller() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "application/vnd.microsoft.portable-executable",
+                "application/x-msi",
+                "application/octet-stream"
+            ))
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, 710)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 710 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val file = WindowsRuntime(this).importInstaller(this, uri)
+                Toast.makeText(this, "Сохранено: ${file.name}", Toast.LENGTH_LONG).show()
+                render()
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: "Не удалось импортировать файл", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showLibrary() {
+        val files = installerFiles()
+        if (files.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Библиотека игр")
+                .setMessage("Здесь будут отображаться добавленные EXE/MSI. Сначала импортируй установщик.")
+                .setPositiveButton("Добавить") { _, _ -> pickInstaller() }
+                .setNegativeButton("Закрыть", null).show()
+            return
+        }
+        val names = files.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Локальная библиотека")
+            .setItems(names) { _, which ->
+                val selected = files[which]
+                AlertDialog.Builder(this).setTitle(selected.name)
+                    .setMessage("Файл сохранён в MINI-ПК. Когда runtime будет готов, установщик можно будет передать Wine. Сейчас автоматический запуск отключён, чтобы не создавать видимость работающей Windows-среды.")
+                    .setPositiveButton("Открыть Winlator") { _, _ -> openWinlator() }
+                    .setNegativeButton("Назад", null).show()
+            }.show()
+    }
+
+    private fun performanceSettings() {
+        val profiles = arrayOf(
+            "Экономный — меньше нагрев и расход",
+            "Сбалансированный — рекомендуемый",
+            "Максимальная производительность — выше нагрев"
+        )
+        val selected = prefs.getInt("profile", 1).coerceIn(0, 2)
+        AlertDialog.Builder(this).setTitle("Профиль производительности")
+            .setSingleChoiceItems(profiles, selected) { dialog, which ->
+                prefs.edit().putInt("profile", which).apply()
+                dialog.dismiss()
+                render()
+            }
+            .setNeutralButton("Рекомендации") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Рекомендуемые настройки")
+                    .setMessage("Для Mali-G57 начни с разрешения контейнера 800×600 или 960×540, низких/средних эффектов и ограничения 30 FPS. Отключи тени и MSAA. Не выбирай Turnip: это драйвер для Adreno, а не Mali. Реальная совместимость зависит от версии Winlator и доступного backend.")
+                    .setPositiveButton("Понятно", null).show()
+            }
+            .setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun controllerInfo() {
+        val ids = InputDevice.getDeviceIds()
+        val gamepads = ids.mapNotNull { InputDevice.getDevice(it) }.filter {
+            (it.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (it.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        }
+        val details = if (gamepads.isEmpty()) {
+            "Android сейчас не сообщает о подключённом геймпаде. Подключи GameSir X5 Lite по USB-C и открой этот экран снова."
+        } else gamepads.joinToString("\n\n") { device ->
+            "${device.name}\nID: ${device.id}\nИсточники: ${device.sources}"
+        } + "\n\nПроверь назначение кнопок в настройках управления Winlator."
+        AlertDialog.Builder(this).setTitle("Геймпад")
+            .setMessage(details)
+            .setPositiveButton("Открыть Winlator") { _, _ -> openWinlator() }
+            .setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun openWinlator() {
+        try {
+            startActivity(Intent(this, com.winlator.MainActivity::class.java))
+        } catch (e: Exception) {
+            AlertDialog.Builder(this).setTitle("Winlator недоступен")
+                .setMessage("Не удалось открыть среду: ${e.message}")
+                .setPositiveButton("ОК", null).show()
+        }
+    }
+}
