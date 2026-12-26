@@ -100,6 +100,7 @@ class GameCenterActivity : Activity() {
                 val file = WindowsRuntime(this).importInstaller(this, uri)
                 Toast.makeText(this, "Сохранено: ${file.name}", Toast.LENGTH_LONG).show()
                 render()
+                startActivity(Intent(this, WindowsInstallActivity::class.java).putExtra("installer_name", file.name))
             } catch (e: Exception) {
                 Toast.makeText(this, e.message ?: "Не удалось импортировать файл", Toast.LENGTH_LONG).show()
             }
@@ -119,10 +120,7 @@ class GameCenterActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Локальная библиотека")
             .setItems(names) { _, which ->
                 val selected = files[which]
-                AlertDialog.Builder(this).setTitle(selected.name)
-                    .setMessage("Файл сохранён в MINI-ПК. Когда runtime будет готов, установщик можно будет передать Wine. Сейчас автоматический запуск отключён, чтобы не создавать видимость работающей Windows-среды.")
-                    .setPositiveButton("Открыть Winlator") { _, _ -> openWinlator() }
-                    .setNegativeButton("Назад", null).show()
+                startActivity(Intent(this, WindowsInstallActivity::class.java).putExtra("installer_name", selected.name))
             }.show()
     }
 
