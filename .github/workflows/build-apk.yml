@@ -13,6 +13,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Verify pinned Winlator source
+        run: |
+          test -f third_party/winlator-app/app/src/main/cpp/CMakeLists.txt
+          test -f third_party/winlator-app/app/src/main/AndroidManifest.xml
+          git -C third_party/winlator-app rev-parse HEAD
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
