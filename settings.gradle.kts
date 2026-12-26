@@ -6,4 +6,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "MINI-PC"
-include(":app")
+include(":app", ":winlator-runtime")
+project(":winlator-runtime").projectDir = file("winlator-runtime")
