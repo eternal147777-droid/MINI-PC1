@@ -13,6 +13,9 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebChromeClient
+import android.webkit.DownloadListener
+import android.app.DownloadManager
+import android.os.Environment
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -234,6 +237,26 @@ class MainActivity : Activity() {
                 if (address.hasFocus().not()) address.setText(url)
             }
         }
+        web.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            try {
+                val fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimeType)
+                    addRequestHeader("User-Agent", userAgent)
+                    setTitle(fileName)
+                    setDescription("Загрузка в MINI-ПК")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(false)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                manager.enqueue(request)
+                Toast.makeText(this, "Загрузка началась. Файл появится в папке Загрузки.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Не удалось начать загрузку", Toast.LENGTH_LONG).show()
+            }
+        })
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 loading?.progress = newProgress
@@ -277,20 +300,24 @@ class MainActivity : Activity() {
     }
 
     private fun browserMenu() {
-        val options = arrayOf("Новая вкладка", "Обновить страницу", "Поделиться ссылкой", "Открыть в системном браузере")
+        val options = arrayOf("Новая вкладка", "Обновить страницу", "Загрузки", "Поделиться ссылкой", "Открыть в системном браузере", "О Windows-среде")
         AlertDialog.Builder(this).setItems(options) { _, which ->
             val web = browser ?: return@setItems
             when (which) {
                 0 -> web.loadUrl("https://www.google.com")
                 1 -> web.reload()
-                2 -> {
+                2 -> startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+                3 -> {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, web.url ?: "")
                     }
                     startActivity(Intent.createChooser(send, "Поделиться ссылкой"))
                 }
-                3 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
+                4 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
+                5 -> AlertDialog.Builder(this).setTitle("Windows-среда")
+                    .setMessage("MINI-ПК может скачивать установщики .exe. Для их запуска нужен отдельный совместимый Wine/Winlator runtime. Само приложение пока не содержит Windows или Wine и не может запускать EXE самостоятельно.")
+                    .setPositiveButton("Понятно", null).show()
             }
         }.show()
     }
