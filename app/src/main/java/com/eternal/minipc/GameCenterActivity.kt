@@ -170,9 +170,9 @@ class GameCenterActivity : Activity() {
                 "Профиль для оригинальной Fable: The Lost Chapters (2005), не Anniversary.\\n\\n" +
                 "DirectX 9.0c: установщик игры содержит Support\\\\DirectX9\\\\DXSETUP.exe. Позволь ему завершить установку внутри Wine.\\n\\n" +
                 "DirectX: d3dx9_32.dll. Она уже присутствует в наборе системных DLL Winlator и копируется в новый контейнер.\\n\\n" +
-                "Visual C++ 2005: msvcp80.dll, msvcr80.dll, msvcm80.dll. В Winlator включи компонент vcrun2005 в настройках контейнера перед установкой игры.\\n\\n" +
+                "Visual C++ 2005: msvcp80.dll, msvcr80.dll, msvcm80.dll. MINI-ПК включает vcrun2005=1 в отдельном контейнере профиля Fable.\\n\\n" +
                 "Visual C++ 7.1: msvcp71.dll и msvcr71.dll. Эти DLL также входят в системный набор Winlator.\\n\\n" +
-                "Важно: наличие встроенных DLL не равно установленному Microsoft Redistributable. MINI-ПК пока не включает vcrun2005 автоматически и ещё не запускает установщик игры из своей библиотеки. Не пропускай DXSETUP, если он запускается установщиком."
+                "Важно: наличие встроенных DLL не равно установленному Microsoft Redistributable. При импорте всей папки игры добавь все её Support-файлы: DXSETUP можно будет запустить из того же виртуального диска F:. Сам факт наличия DLL не гарантирует совместимость."
             )
             .setPositiveButton("Понятно", null)
             .setNeutralButton("Открыть Winlator") { _, _ -> openWinlator() }
