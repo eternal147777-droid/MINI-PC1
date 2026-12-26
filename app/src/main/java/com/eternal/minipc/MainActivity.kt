@@ -20,6 +20,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebSettings
 import android.webkit.WebViewClient
+import androidx.browser.customtabs.CustomTabsIntent
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -43,12 +44,10 @@ class MainActivity : Activity() {
     private val pcMode: Boolean
         get() = settingsPrefs.getBoolean("pc_mode", true)
 
+    // Never claim to be desktop Chrome from inside Android WebView.
+    // That creates an inconsistent browser fingerprint and can trigger site risk checks.
     private fun applyBrowserMode(web: WebView) {
-        web.settings.userAgentString = if (pcMode) {
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        } else {
-            WebSettings.getDefaultUserAgent(this)
-        }
+        web.settings.userAgentString = WebSettings.getDefaultUserAgent(this)
         web.settings.useWideViewPort = true
         web.settings.loadWithOverviewMode = true
         web.settings.textZoom = 100
@@ -454,12 +453,48 @@ class MainActivity : Activity() {
         applyBrowserMode(web)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
+        // Keep WebView for normal browsing, but hand likely identity-provider
+        // and sign-in pages to the system browser. Many providers reject embedded WebViews.
+        android.webkit.CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(web, true)
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                val host = (uri.host ?: "").lowercase()
+                val pathAndQuery = (uri.encodedPath.orEmpty() + "?" + uri.encodedQuery.orEmpty()).lowercase()
+                val identityHost = listOf(
+                    "accounts.google.", "login.microsoftonline.", "login.live.com",
+                    "appleid.apple.com", "facebook.com", "instagram.com",
+                    "auth0.com", "okta.com", "login.yahoo.com"
+                ).any { host.contains(it) }
+                val signInPath = listOf(
+                    "/login", "/log-in", "/signin", "/sign-in", "/oauth",
+                    "/authorize", "/authentication", "/account/sign", "/auth/"
+                ).any { pathAndQuery.contains(it) }
+                if (identityHost || signInPath) {
+                    try {
+                        CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, uri)
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {
+                            return false
+                        }
+                    }
+                    return true
+                }
                 return false
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (address.hasFocus().not()) address.setText(url)
+            }
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                browser = null
+                Toast.makeText(this@MainActivity, "Страница завершила работу WebView. Открой сайт заново.", Toast.LENGTH_LONG).show()
+                showBrowser()
+                return true
             }
         }
         web.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -525,7 +560,7 @@ class MainActivity : Activity() {
     }
 
     private fun browserMenu() {
-        val options = arrayOf("Новая вкладка", "Обновить страницу", "Загрузки", "Поделиться ссылкой", "Открыть в системном браузере", "Режим ПК: ${if (pcMode) "включён" else "выключен"}", "О Windows-среде")
+        val options = arrayOf("Новая вкладка", "Обновить страницу", "Загрузки", "Поделиться ссылкой", "Открыть в системном браузере", "Открыть сайт в Chrome / браузере", "О Windows-среде")
         AlertDialog.Builder(this).setItems(options) { _, which ->
             val web = browser ?: return@setItems
             when (which) {
@@ -541,10 +576,11 @@ class MainActivity : Activity() {
                 }
                 4 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
                 5 -> {
-                    settingsPrefs.edit().putBoolean("pc_mode", !pcMode).apply()
-                    applyBrowserMode(web)
-                    web.reload()
-                    Toast.makeText(this, if (pcMode) "Режим ПК включён. Страницы будут запрашиваться как в Chrome на Windows." else "Режим ПК выключен. Используется стандартный Android WebView.", Toast.LENGTH_LONG).show()
+                    try {
+                        CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(web.url ?: "https://www.google.com"))
+                    } catch (e: Exception) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
+                    }
                 }
                 6 -> AlertDialog.Builder(this).setTitle("Windows-среда")
                     .setMessage("MINI-ПК может скачивать установщики .exe. Для их запуска нужен отдельный совместимый Wine/Winlator runtime. Само приложение пока не содержит Windows или Wine и не может запускать EXE самостоятельно.")
