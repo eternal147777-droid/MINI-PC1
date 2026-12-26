@@ -453,12 +453,48 @@ class MainActivity : Activity() {
         applyBrowserMode(web)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
+        // Keep WebView for normal browsing, but hand likely identity-provider
+        // and sign-in pages to the system browser. Many providers reject embedded WebViews.
+        android.webkit.CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(web, true)
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                val host = (uri.host ?: "").lowercase()
+                val pathAndQuery = (uri.encodedPath.orEmpty() + "?" + uri.encodedQuery.orEmpty()).lowercase()
+                val identityHost = listOf(
+                    "accounts.google.", "login.microsoftonline.", "login.live.com",
+                    "appleid.apple.com", "facebook.com", "instagram.com",
+                    "auth0.com", "okta.com", "login.yahoo.com"
+                ).any { host.contains(it) }
+                val signInPath = listOf(
+                    "/login", "/log-in", "/signin", "/sign-in", "/oauth",
+                    "/authorize", "/authentication", "/account/sign", "/auth/"
+                ).any { pathAndQuery.contains(it) }
+                if (identityHost || signInPath) {
+                    try {
+                        CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, uri)
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {
+                            return false
+                        }
+                    }
+                    return true
+                }
                 return false
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (address.hasFocus().not()) address.setText(url)
+            }
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                browser = null
+                Toast.makeText(this@MainActivity, "Страница завершила работу WebView. Открой сайт заново.", Toast.LENGTH_LONG).show()
+                showBrowser()
+                return true
             }
         }
         web.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
