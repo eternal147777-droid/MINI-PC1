@@ -102,12 +102,28 @@ class WindowsRuntime(context: Context) {
             return
         }
 
-        val gameDir = File(installerDrive, safeFileName(installer.nameWithoutExtension)).apply { mkdirs() }
-        val stagedInstaller = File(gameDir, installer.name)
+        val sourceRoot: File = if (installer.parentFile == installers) installer else {
+            var top: File? = installer.parentFile
+            while (top?.parentFile != installers && top?.parentFile != null) top = top.parentFile
+            top ?: installer.parentFile ?: installer
+        }
+        val gameDir = File(installerDrive, safeFileName(sourceRoot.name)).apply { mkdirs() }
+        val stagedInstaller = if (sourceRoot == installer) File(gameDir, installer.name)
+            else File(gameDir, installer.relativeTo(sourceRoot).path)
         try {
-            installer.inputStream().use { input -> stagedInstaller.outputStream().use { output -> input.copyTo(output) } }
+            if (sourceRoot == installer) {
+                installer.inputStream().use { input -> stagedInstaller.outputStream().use { output -> input.copyTo(output) } }
+            } else {
+                sourceRoot.walkTopDown().forEach { source ->
+                    val target = File(gameDir, source.relativeTo(sourceRoot).path)
+                    if (source.isDirectory) target.mkdirs() else {
+                        target.parentFile?.mkdirs()
+                        source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    }
+                }
+            }
         } catch (e: Exception) {
-            callback(false, "Не удалось подготовить установщик: ${e.message}")
+            callback(false, "Не удалось подготовить файлы установщика: ${e.message}")
             return
         }
 
