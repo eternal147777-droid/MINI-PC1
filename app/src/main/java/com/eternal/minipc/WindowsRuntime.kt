@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.documentfile.provider.DocumentFile
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.core.AppUtils
@@ -48,6 +49,36 @@ class WindowsRuntime(context: Context) {
         return destination
     }
 
+    fun importInstallerFolder(context: Context, treeUri: Uri): File {
+        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: throw IllegalArgumentException("Не удалось открыть выбранную папку")
+        require(tree.isDirectory) { "Нужно выбрать папку с файлами установщика" }
+        val name = safeFileName(tree.name ?: "game_install_media")
+        val destination = uniqueDirectory(installers, name)
+        destination.mkdirs()
+        copyDocumentTree(context, tree, destination)
+        require(destination.walkTopDown().any { it.isFile && it.extension.equals("exe", true) }) { "В выбранной папке не найдено ни одного EXE" }
+        return destination
+    }
+
+    private fun copyDocumentTree(context: Context, source: DocumentFile, target: File) {
+        if (source.isDirectory) {
+            if (!target.exists() && !target.mkdirs()) throw IllegalStateException("Не удалось создать папку")
+            source.listFiles().forEach { child -> copyDocumentTree(context, child, File(target, safeFileName(child.name ?: "file"))) }
+        } else if (source.isFile) {
+            context.contentResolver.openInputStream(source.uri).use { input ->
+                requireNotNull(input) { "Не удалось прочитать файл" }
+                target.parentFile?.mkdirs()
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+    }
+
+    private fun uniqueDirectory(parent: File, name: String): File {
+        var candidate = File(parent, name)
+        var index = 2
+        while (candidate.exists()) { candidate = File(parent, "${name}_${index}"); index++ }
+        return candidate
+    }
     /**
      * Creates a dedicated Winlator container, maps a private app directory as F:,
      * and opens the selected setup executable using Winlator's documented exec_path intent.
