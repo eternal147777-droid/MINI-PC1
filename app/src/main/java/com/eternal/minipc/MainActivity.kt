@@ -147,31 +147,17 @@ class MainActivity : Activity() {
     }
 
     private fun openWindowsEnvironment() {
-        val runtime = WindowsRuntime(this)
-        val details = buildString {
-            append("MINI-ПК Windows Runtime\\n\\n")
-            append("Архитектура телефона: ${runtime.androidAbi}\\n")
-            append("ARM64: ${if (runtime.isArm64) "поддерживается" else "не обнаружен"}\\n")
-            append("Wine: ${if (runtime.isRuntimeReady) "готов" else "ещё не встроен"}\\n")
-            append("Эмулятор x86/x64: ${if (runtime.isRuntimeReady) "готов" else "ещё не встроен"}\\n\\n")
-            append(if (runtime.isRuntimeReady) {
-                "Среда готова к запуску совместимых Windows-программ."
-            } else {
-                "Сейчас MINI-ПК умеет сохранять установщики в собственную папку, но пока не может запускать EXE. Для этого нужны реальные ARM64-сборки Wine и x86/x64-эмулятора. Не буду показывать фиктивную установку."
-            })
-            append("\\n\\nПапка установщиков: files/windows/installers")
-        }
         AlertDialog.Builder(this)
             .setTitle("Windows-программы")
-            .setMessage(details)
-            .setPositiveButton("Добавить EXE/MSI") { _, _ -> chooseWindowsInstaller() }
-            .setNeutralButton("Мои установщики") { _, _ ->
-                val files = runtime.installers.listFiles()?.joinToString("\\n") { it.name }
-                    ?.ifBlank { "Папка пока пустая" } ?: "Папка пока пустая"
-                AlertDialog.Builder(this).setTitle("Сохранённые установщики")
-                    .setMessage(files)
-                    .setPositiveButton("ОК", null).show()
+            .setMessage("Открыть встроенную среду Winlator? Она запускает совместимые Windows-программы через Wine. Совместимость и скорость зависят от программы и графического драйвера телефона.")
+            .setPositiveButton("Открыть среду") { _, _ ->
+                try {
+                    startActivity(Intent(this, com.winlator.MainActivity::class.java))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Не удалось открыть Windows-среду: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
+            .setNeutralButton("Добавить EXE/MSI") { _, _ -> chooseWindowsInstaller() }
             .setNegativeButton("Закрыть", null)
             .show()
     }
