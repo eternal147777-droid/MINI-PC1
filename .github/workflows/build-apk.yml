@@ -18,6 +18,12 @@ jobs:
           test -f third_party/winlator-app/app/src/main/cpp/CMakeLists.txt
           test -f third_party/winlator-app/app/src/main/AndroidManifest.xml
           git -C third_party/winlator-app rev-parse HEAD
+          test -f third_party/winlator-app/app/src/main/assets/rootfs.tzst
+          test -f third_party/winlator-app/app/src/main/assets/container_pattern.tzst
+          test -f third_party/winlator-app/app/src/main/assets/box64/box64-0.4.4.tzst
+          test -f third_party/winlator-app/app/src/main/cpp/CMakeLists.txt
+          test -d third_party/winlator-app/app/src/main/jniLibs/arm64-v8a
+          echo "Required Winlator runtime assets and ARM64 native libraries are present."
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
