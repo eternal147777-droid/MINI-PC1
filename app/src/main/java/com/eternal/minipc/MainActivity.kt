@@ -89,47 +89,131 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
+    private fun desktopIcon(symbol: String, caption: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = "$symbol\\n$caption"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setShadowLayer(dp(2).toFloat(), 1f, 1f, Color.BLACK)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+            setOnLongClickListener {
+                Toast.makeText(this@MainActivity, caption, Toast.LENGTH_SHORT).show()
+                true
+            }
+        }
+
     private fun showDesktop() {
         browser = null
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(blue)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(0, 92, 158), Color.rgb(0, 48, 92), Color.rgb(8, 28, 62))
+            )
         }
-        root.addView(label("MINI-ПК   |   Android Edition", 22f, Color.WHITE, true),
-            LinearLayout.LayoutParams(-1, dp(52)))
-        root.addView(label("Добро пожаловать на рабочий стол", 16f),
-            LinearLayout.LayoutParams(-1, dp(42)))
-        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(button("🌐  Браузер") { showBrowser() },
-            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
-        row1.addView(button("📁  Файлы") { openFiles() },
-            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(button("⚙  Настройки") {
-            startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-        }, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
-        row2.addView(button("ⓘ  О программе") { about() },
-            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
-        root.addView(row1, LinearLayout.LayoutParams(-1, dp(70)))
-        root.addView(row2, LinearLayout.LayoutParams(-1, dp(70)))
-        root.addView(button("🪟  Windows-программы") { openWindowsEnvironment() }, LinearLayout.LayoutParams(-1, dp(58)))
-        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        // Desktop workspace: shortcuts on the left, open space in the center.
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        }
+        fun addShortcut(symbol: String, caption: String, action: () -> Unit) {
+            shortcuts.addView(desktopIcon(symbol, caption, action),
+                LinearLayout.LayoutParams(dp(88), dp(92)))
+        }
+        addShortcut("🖥️", "Этот ПК") { openFiles() }
+        addShortcut("🌐", "Браузер") { showBrowser() }
+        addShortcut("📁", "Документы") { openFiles() }
+        addShortcut("🪟", "Windows") { openWindowsEnvironment() }
+        addShortcut("🗑️", "Корзина") {
+            AlertDialog.Builder(this).setTitle("Корзина")
+                .setMessage("Корзина пока не подключена к файловой системе MINI-ПК.")
+                .setPositiveButton("ОК", null).show()
+        }
+        workspace.addView(shortcuts, LinearLayout.LayoutParams(dp(92), -1))
+        val desktopSpace = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        desktopSpace.addView(label("MINI-ПК", 30f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setShadowLayer(dp(4).toFloat(), 2f, 2f, Color.BLACK)
+        })
+        desktopSpace.addView(label("Рабочий стол Android Edition", 15f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+        })
+        workspace.addView(desktopSpace, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        // Windows-like taskbar with Start, search, pinned apps and system tray.
         val taskbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(dark)
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setBackgroundColor(Color.rgb(24, 29, 38))
+            setPadding(dp(6), dp(3), dp(8), dp(3))
         }
-        taskbar.addView(button("☰  Пуск") { startMenu() },
-            LinearLayout.LayoutParams(0, dp(52), 1f))
-        taskbar.addView(label("MINI-ПК", 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        root.addView(taskbar, LinearLayout.LayoutParams(-1, dp(60)))
+        fun taskItem(text: String, width: Int = 54, action: () -> Unit) {
+            val item = TextView(this).apply {
+                this.text = text
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+                setBackgroundResource(android.R.drawable.list_selector_background)
+            }
+            taskbar.addView(item, LinearLayout.LayoutParams(dp(width), dp(46)))
+        }
+        taskItem("⊞", 52) { startMenu() }
+        val search = TextView(this).apply {
+            text = "Поиск"
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(55, 62, 74))
+                cornerRadius = dp(4).toFloat()
+            }
+            isClickable = true
+            setOnClickListener {
+                val field = EditText(this@MainActivity).apply { hint = "Найти приложение или в интернете" }
+                AlertDialog.Builder(this@MainActivity).setTitle("Поиск")
+                    .setView(field)
+                    .setPositiveButton("Искать") { _, _ ->
+                        val query = field.text.toString().trim()
+                        if (query.isNotEmpty()) {
+                            if (query.contains(".") || query.contains(" ")) {
+                                showBrowser()
+                                addressBar?.setText(query)
+                                navigate(query)
+                            } else startMenu()
+                        }
+                    }.setNegativeButton("Отмена", null).show()
+            }
+        }
+        taskbar.addView(search, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            marginStart = dp(4); marginEnd = dp(8)
+        })
+        taskItem("🌐") { showBrowser() }
+        taskItem("📁") { openFiles() }
+        taskItem("🪟") { openWindowsEnvironment() }
+        taskbar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        taskbar.addView(label("MINI-ПК", 11f, Color.WHITE).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(62), dp(46)))
+        taskbar.addView(label(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()),
+            13f, Color.WHITE, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(58), dp(46)))
+        root.addView(taskbar, LinearLayout.LayoutParams(-1, dp(52)))
         setContentView(root)
     }
 
