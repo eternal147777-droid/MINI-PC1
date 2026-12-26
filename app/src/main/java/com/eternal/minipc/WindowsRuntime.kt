@@ -1,22 +1,29 @@
 package com.eternal.minipc
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.winlator.container.Container
+import com.winlator.container.ContainerManager
+import com.winlator.core.AppUtils
+import com.winlator.xenvironment.RootFS
+import org.json.JSONObject
 import java.io.File
 
 /**
- * Private storage and capability probe for MINI-PC's future integrated Windows runtime.
- *
- * This class deliberately does not pretend that Android can execute PE files.
- * A real Wine + x86/x64 runtime must be supplied before installers can be launched.
+ * Private installer storage and Winlator container hand-off.
+ * A copied installer is not considered installed until its own Windows setup completes.
  */
 class WindowsRuntime(context: Context) {
+    private val appContext = context.applicationContext
     private val root = File(context.filesDir, "windows").apply { mkdirs() }
     val installers = File(root, "installers").apply { mkdirs() }
     val prefix = File(root, "prefix").apply { mkdirs() }
     val programs = File(root, "programs").apply { mkdirs() }
     val logs = File(root, "logs").apply { mkdirs() }
+    private val installerDrive = File(root, "drive").apply { mkdirs() }
 
     val androidAbi: String
         get() = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
@@ -24,22 +31,99 @@ class WindowsRuntime(context: Context) {
     val isArm64: Boolean
         get() = Build.SUPPORTED_64_BIT_ABIS.any { it == "arm64-v8a" }
 
-    // True only when the actual runtime payload and its launcher are installed.
+    // Winlator's RootFS is the runtime payload used by the integrated launcher.
     val isRuntimeReady: Boolean
-        get() = File(root, "runtime/bin/wine").canExecute() &&
-            File(root, "runtime/bin/box64").canExecute()
+        get() = RootFS.find(appContext).isValid
 
     fun importInstaller(context: Context, uri: Uri): File {
         val name = safeFileName(uri.lastPathSegment ?: "installer.exe")
         require(name.endsWith(".exe", true) || name.endsWith(".msi", true)) {
             "Выберите файл .exe или .msi"
         }
-        val destination = File(installers, name)
+        val destination = uniqueFile(installers, name)
         context.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть выбранный файл" }
             destination.outputStream().use { output -> input.copyTo(output) }
         }
         return destination
+    }
+
+    /**
+     * Creates a dedicated Winlator container, maps a private app directory as F:,
+     * and opens the selected setup executable using Winlator's documented exec_path intent.
+     */
+    fun installAndLaunch(
+        activity: Activity,
+        installer: File,
+        fableProfile: Boolean,
+        callback: (Boolean, String) -> Unit
+    ) {
+        if (!RootFS.find(appContext).isValid) {
+            callback(false, "Системные файлы Winlator ещё не готовы. Открой Winlator и дождись подготовки.")
+            return
+        }
+        if (!installer.isFile || !installer.canonicalPath.startsWith(installers.canonicalPath + File.separator)) {
+            callback(false, "Установщик не найден в локальной библиотеке.")
+            return
+        }
+        if (!installer.name.endsWith(".exe", true)) {
+            callback(false, "Сейчас автоматический запуск мастера поддерживается для EXE. MSI можно импортировать, но прямой запуск MSI ещё не подключён.")
+            return
+        }
+
+        val gameDir = File(installerDrive, safeFileName(installer.nameWithoutExtension)).apply { mkdirs() }
+        val stagedInstaller = File(gameDir, installer.name)
+        try {
+            installer.inputStream().use { input -> stagedInstaller.outputStream().use { output -> input.copyTo(output) } }
+        } catch (e: Exception) {
+            callback(false, "Не удалось подготовить установщик: ${e.message}")
+            return
+        }
+
+        val winComponents = if (fableProfile) {
+            Container.DEFAULT_WINCOMPONENTS.replace("vcrun2005=0", "vcrun2005=1")
+        } else Container.DEFAULT_WINCOMPONENTS
+
+        val data = JSONObject().apply {
+            put("name", if (fableProfile) "Fable: The Lost Chapters" else installer.nameWithoutExtension)
+            put("screenSize", "800x600")
+            put("wincomponents", winComponents)
+            put("drives", Container.DEFAULT_DRIVES + "F:" + gameDir.absolutePath)
+            put("startupSelection", Container.STARTUP_SELECTION_ESSENTIAL.toInt())
+        }
+
+        val manager = ContainerManager(activity)
+        manager.createContainerAsync(data) { container ->
+            if (container == null) {
+                activity.runOnUiThread { callback(false, "Winlator не смог создать отдельный контейнер. Проверь свободное место и повтори попытку.") }
+                return@createContainerAsync
+            }
+            activity.runOnUiThread {
+                try {
+                    // Winlator maps exec_path to the container's DOS drive and starts it through winhandler.
+                    val intent = Intent(activity, com.winlator.XServerDisplayActivity::class.java).apply {
+                        putExtra("container_id", container.id)
+                        putExtra("exec_path", stagedInstaller.absolutePath)
+                    }
+                    activity.startActivity(intent)
+                    callback(true, "Установщик передан в Wine.")
+                } catch (e: Exception) {
+                    callback(false, "Контейнер создан, но не удалось открыть установщик: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun uniqueFile(directory: File, originalName: String): File {
+        val base = originalName.substringBeforeLast('.', originalName)
+        val ext = originalName.substringAfterLast('.', "")
+        var candidate = File(directory, originalName)
+        var index = 2
+        while (candidate.exists()) {
+            candidate = File(directory, "${base}_${index}" + if (ext.isNotEmpty()) ".${ext}" else "")
+            index++
+        }
+        return candidate
     }
 
     private fun safeFileName(value: String): String {
