@@ -140,9 +140,12 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Windows-среда не установлена")
-            .setMessage("Для запуска Windows-программ MINI-ПК использует отдельную среду Orion (Wine + эмуляция x86/x64), рассчитанную в том числе на Mali. Установи Orion, затем вернись сюда и нажми эту кнопку. Это не настоящая Windows 10; совместимость EXE зависит от программы.")
+            .setMessage("Для запуска Windows-программ нужна отдельная среда Orion (Wine + эмуляция x86/x64). Она поддерживает MediaTek/Mali, но это бета-версия, а не Windows 10. Установочный APK около 61 МБ. После установки Orion вернись сюда и нажми «Windows-программы».")
             .setNegativeButton("Позже", null)
-            .setPositiveButton("Открыть загрузку") { _, _ ->
+            .setPositiveButton("Скачать Orion APK") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GunaCharanTeja/Orion/releases/download/v1.0.0-beta.4/Orion-v1.0.0-beta.4.apk")))
+            }
+            .setNeutralButton("Все версии") { _, _ ->
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/GunaCharanTeja/Orion/releases")))
             }
             .show()
