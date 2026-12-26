@@ -5,10 +5,10 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -20,10 +20,17 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private val dark = Color.rgb(28, 38, 52)
+    private val blue = Color.rgb(20, 72, 125)
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor = dark
+        window.navigationBarColor = dark
+        window.decorView.systemUiVisibility = 0
         showDesktop()
     }
 
@@ -34,45 +41,78 @@ class MainActivity : Activity() {
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 10, 16, 10)
+            includeFontPadding = true
+            setPadding(dp(12), dp(6), dp(12), dp(6))
         }
 
     private fun button(value: String, action: () -> Unit) =
         Button(this).apply {
             text = value
             isAllCaps = false
-            textSize = 15f
+            textSize = 16f
+            minHeight = dp(58)
+            minimumHeight = dp(58)
+            minWidth = 0
+            minimumWidth = 0
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { action() }
         }
 
     private fun showDesktop() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(20, 72, 125))
-            setPadding(14, 14, 14, 10)
+            setBackgroundColor(blue)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        root.addView(label("MINI-ПК   |   Android Edition", 20f, Color.WHITE, true))
-        root.addView(label("Добро пожаловать на рабочий стол", 14f))
+
+        root.addView(
+            label("MINI-ПК   |   Android Edition", 22f, Color.WHITE, true),
+            LinearLayout.LayoutParams(-1, dp(52))
+        )
+        root.addView(
+            label("Добро пожаловать на рабочий стол", 16f),
+            LinearLayout.LayoutParams(-1, dp(42))
+        )
+
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val row1 = LinearLayout(this)
-        row1.addView(button("🌐  Браузер") { showBrowser() }, LinearLayout.LayoutParams(0, 76, 1f))
-        row1.addView(button("📁  Файлы") { openFiles() }, LinearLayout.LayoutParams(0, 76, 1f))
-        val row2 = LinearLayout(this)
-        row2.addView(button("⚙  Настройки") { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }, LinearLayout.LayoutParams(0, 76, 1f))
-        row2.addView(button("ⓘ  О программе") { about() }, LinearLayout.LayoutParams(0, 76, 1f))
-        root.addView(row1)
-        root.addView(row2)
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        row1.addView(button("🌐  Браузер") { showBrowser() },
+            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
+        row1.addView(button("📁  Файлы") { openFiles() },
+            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        row2.addView(button("⚙  Настройки") {
+            startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+        }, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
+        row2.addView(button("ⓘ  О программе") { about() },
+            LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
+
+        root.addView(row1, LinearLayout.LayoutParams(-1, dp(70)))
+        root.addView(row2, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
         val taskbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(dark)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        taskbar.addView(button("☰ Пуск") { startMenu() }, LinearLayout.LayoutParams(0, 54, 1f))
-        taskbar.addView(label("MINI-ПК", 14f), LinearLayout.LayoutParams(0, 54, 1f))
-        root.addView(taskbar)
+        taskbar.addView(button("☰  Пуск") { startMenu() },
+            LinearLayout.LayoutParams(0, dp(52), 1f))
+        taskbar.addView(label("MINI-ПК", 14f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        root.addView(taskbar, LinearLayout.LayoutParams(-1, dp(60)))
+
         setContentView(root)
     }
 
@@ -110,6 +150,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(dark)
+            gravity = Gravity.CENTER_VERTICAL
         }
         val address = EditText(this).apply {
             setSingleLine(true)
@@ -127,7 +168,7 @@ class MainActivity : Activity() {
                 web.loadUrl(url)
             }
         }
-        bar.addView(address, LinearLayout.LayoutParams(0, 56, 1f))
+        bar.addView(address, LinearLayout.LayoutParams(0, dp(56), 1f))
         bar.addView(go)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
