@@ -61,6 +61,7 @@ class GameCenterActivity : Activity() {
         content.addView(text("TECNO POVA 7 Neo • Helio G100 • Mali-G57", 14f, Color.LTGRAY))
         content.addView(text("Настройки ниже — рекомендации для этого телефона. Они не разгоняют процессор и не заменяют графический драйвер.", 14f, Color.LTGRAY))
         content.addView(action("＋ Добавить установщик EXE/MSI") { pickInstaller() })
+        content.addView(action("📁 Импортировать папку игры целиком") { pickInstallerFolder() })
         content.addView(action("Открыть библиотеку и установщики") { showLibrary() })
         content.addView(action("⚙ Профиль производительности") { performanceSettings() })
         content.addView(action("🎮 Проверить GameSir X5 Lite") { controllerInfo() })
@@ -105,6 +106,12 @@ class GameCenterActivity : Activity() {
                 Toast.makeText(this, e.message ?: "Не удалось импортировать файл", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun pickInstallerFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, 711)
     }
 
     private fun showLibrary() {
