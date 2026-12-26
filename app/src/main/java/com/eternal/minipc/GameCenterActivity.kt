@@ -148,7 +148,7 @@ class GameCenterActivity : Activity() {
 
     private fun controllerInfo() {
         val ids = InputDevice.getDeviceIds()
-        val gamepads = ids.mapNotNull { InputDevice.getDevice(it) }.filter {
+        val gamepads = ids.toList().mapNotNull { deviceId -> InputDevice.getDevice(deviceId) }.filter {
             (it.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (it.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         }
