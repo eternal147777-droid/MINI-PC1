@@ -11,6 +11,10 @@ MINI-ПК больше не требует установленного Orion д
 
 > Важно: это не Windows 10 и не готовый установщик Windows. Winlator запускает совместимые Windows-программы через Wine/эмуляцию. Совместимость Chrome и других приложений не гарантируется. Репозиторий не содержит Windows, лицензий, APK или проприетарных файлов.
 
+## Ветка интеграции Windows Runtime
+
+В ветке `integrate/winlator-runtime` добавлен закреплённый исходный код Winlator в `third_party/winlator-app` как основа будущего встроенного движка. Это пока исходники, а не подключённый к APK runtime. План переноса, зависимости, объём системных архивов и ограничения по Mali описаны в [docs/WINDOWS_RUNTIME_INTEGRATION.md](docs/WINDOWS_RUNTIME_INTEGRATION.md). Для получения submodule при клонировании используйте `git clone --recurse-submodules`.
+
 ## С чего начать
 
 1. Установите Winlator только из официального источника: https://github.com/brunodev85/Winlator/releases
