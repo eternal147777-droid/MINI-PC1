@@ -5,22 +5,34 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
-import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import android.text.InputType
+import android.net.Uri
+import java.net.URLEncoder
 
 class MainActivity : Activity() {
     private val dark = Color.rgb(28, 38, 52)
     private val blue = Color.rgb(20, 72, 125)
+    private var browser: WebView? = null
+    private var addressBar: EditText? = null
+    private var pageTitle: TextView? = null
+    private var loading: ProgressBar? = null
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -50,52 +62,39 @@ class MainActivity : Activity() {
             text = value
             isAllCaps = false
             textSize = 16f
-            minHeight = dp(58)
-            minimumHeight = dp(58)
+            minHeight = dp(52)
+            minimumHeight = dp(52)
             minWidth = 0
             minimumWidth = 0
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener { action() }
         }
 
     private fun showDesktop() {
+        browser = null
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(blue)
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-
-        root.addView(
-            label("MINI-ПК   |   Android Edition", 22f, Color.WHITE, true),
-            LinearLayout.LayoutParams(-1, dp(52))
-        )
-        root.addView(
-            label("Добро пожаловать на рабочий стол", 16f),
-            LinearLayout.LayoutParams(-1, dp(42))
-        )
-
+        root.addView(label("MINI-ПК   |   Android Edition", 22f, Color.WHITE, true),
+            LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(label("Добро пожаловать на рабочий стол", 16f),
+            LinearLayout.LayoutParams(-1, dp(42)))
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row1.addView(button("🌐  Браузер") { showBrowser() },
             LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
         row1.addView(button("📁  Файлы") { openFiles() },
             LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(button("⚙  Настройки") {
             startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
         }, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(6) })
         row2.addView(button("ⓘ  О программе") { about() },
             LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(6) })
-
         root.addView(row1, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(row2, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
@@ -112,7 +111,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
         root.addView(taskbar, LinearLayout.LayoutParams(-1, dp(60)))
-
         setContentView(root)
     }
 
@@ -130,7 +128,7 @@ class MainActivity : Activity() {
 
     private fun about() {
         AlertDialog.Builder(this).setTitle("MINI-ПК 1.0")
-            .setMessage("Собственный рабочий стол для Android. Это не Windows 10 и пока не запускает Windows EXE самостоятельно. Для EXE нужен отдельный совместимый Wine/Winlator-движок.")
+            .setMessage("Рабочий стол и встроенный браузер на Android WebView (Chromium). Это не Windows 10 и пока не запускает Windows EXE самостоятельно.")
             .setPositiveButton("Понятно", null).show()
     }
 
@@ -142,47 +140,179 @@ class MainActivity : Activity() {
         startActivityForResult(intent, 41)
     }
 
+    private fun navigate(input: String) {
+        val raw = input.trim()
+        if (raw.isEmpty()) return
+        val target = when {
+            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            raw.contains(".") && !raw.contains(" ") -> "https://$raw"
+            else -> "https://www.google.com/search?q=" + URLEncoder.encode(raw, "UTF-8")
+        }
+        browser?.loadUrl(target)
+    }
+
     private fun showBrowser() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
+            setPadding(dp(6), dp(4), dp(6), dp(2))
+        }
+
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        pageTitle = label("Новая вкладка", 14f, Color.WHITE, true)
+        tabRow.addView(pageTitle, LinearLayout.LayoutParams(0, dp(34), 1f))
+        tabRow.addView(button("＋") {
+            addressBar?.setText("https://www.google.com")
+            browser?.loadUrl("https://www.google.com")
+        }, LinearLayout.LayoutParams(dp(48), dp(42)))
+        tabRow.addView(button("⋮") { browserMenu() },
+            LinearLayout.LayoutParams(dp(48), dp(42)))
+        top.addView(tabRow)
+
+        val addressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val address = EditText(this).apply {
             setSingleLine(true)
-            hint = "Введите адрес сайта"
+            textSize = 14f
+            hint = "Поиск или введите адрес"
             setText("https://www.google.com")
-            setTextColor(Color.BLACK)
-        }
-        val web = WebView(this)
-        val go = Button(this).apply {
-            text = "Перейти"
-            isAllCaps = false
-            setOnClickListener {
-                var url = address.text.toString().trim()
-                if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
-                web.loadUrl(url)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setPadding(dp(12), 0, dp(8), 0)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(54, 65, 80))
+                cornerRadius = dp(24).toFloat()
             }
         }
-        bar.addView(address, LinearLayout.LayoutParams(0, dp(56), 1f))
-        bar.addView(go)
+        addressBar = address
+        addressRow.addView(address, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addressRow.addView(button("↻") { browser?.reload() },
+            LinearLayout.LayoutParams(dp(48), dp(46)))
+        top.addView(addressRow)
+        address.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_GO ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                navigate(address.text.toString())
+                true
+            } else false
+        }
+
+        loading = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        top.addView(loading, LinearLayout.LayoutParams(-1, dp(3)))
+
+        val web = WebView(this)
+        browser = web
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.webViewClient = WebViewClient()
-        web.webChromeClient = WebChromeClient()
-        web.loadUrl("https://www.google.com")
-        page.addView(bar)
+        web.settings.loadsImagesAutomatically = true
+        web.settings.javaScriptCanOpenWindowsAutomatically = true
+        web.settings.setSupportMultipleWindows(false)
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = true
+        web.settings.builtInZoomControls = true
+        web.settings.displayZoomControls = false
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                return false
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                if (address.hasFocus().not()) address.setText(url)
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                loading?.progress = newProgress
+                loading?.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+            override fun onReceivedTitle(view: WebView, title: String?) {
+                pageTitle?.text = title ?: "Браузер"
+            }
+        }
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(245, 246, 248))
+        }
+        bottom.addView(button("‹") { if (web.canGoBack()) web.goBack() else Toast.makeText(this@MainActivity, "Нет предыдущей страницы", Toast.LENGTH_SHORT).show() },
+            LinearLayout.LayoutParams(0, dp(50), 1f))
+        bottom.addView(button("›") { if (web.canGoForward()) web.goForward() },
+            LinearLayout.LayoutParams(0, dp(50), 1f))
+        bottom.addView(button("⌂") { web.loadUrl("https://www.google.com") },
+            LinearLayout.LayoutParams(0, dp(50), 1f))
+        bottom.addView(button("Поделиться") {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, web.url ?: "")
+            }
+            startActivity(Intent.createChooser(share, "Поделиться ссылкой"))
+        }, LinearLayout.LayoutParams(0, dp(50), 1.5f))
+        bottom.addView(button("Рабочий стол") {
+            web.stopLoading()
+            web.destroy()
+            browser = null
+            showDesktop()
+        }, LinearLayout.LayoutParams(0, dp(50), 1.5f))
+
+        page.addView(top, LinearLayout.LayoutParams(-1, -2))
         page.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(button("← На рабочий стол") { web.destroy(); showDesktop() })
+        page.addView(bottom, LinearLayout.LayoutParams(-1, dp(54)))
         setContentView(page)
+        web.loadUrl("https://www.google.com")
+    }
+
+    private fun browserMenu() {
+        val options = arrayOf("Новая вкладка", "Обновить страницу", "Поделиться ссылкой", "Открыть в системном браузере")
+        AlertDialog.Builder(this).setItems(options) { _, which ->
+            val web = browser ?: return@setItems
+            when (which) {
+                0 -> web.loadUrl("https://www.google.com")
+                1 -> web.reload()
+                2 -> {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, web.url ?: "")
+                    }
+                    startActivity(Intent.createChooser(send, "Поделиться ссылкой"))
+                }
+                3 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: "https://www.google.com")))
+            }
+        }.show()
     }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        showDesktop()
+        val web = browser
+        if (web != null && web.canGoBack()) {
+            web.goBack()
+        } else if (web != null) {
+            web.stopLoading()
+            web.destroy()
+            browser = null
+            showDesktop()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        browser?.destroy()
+        browser = null
+        super.onDestroy()
     }
 }
